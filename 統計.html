@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>覆蓋率與距離邊長比 — 多檔合併翻轉機率統計作圖工具</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --teal: #0d9488;
+      --orange: #ea580c;
+      --red: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .upload-zone {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .upload-zone.dragover {
+      border-color: var(--blue);
+      background: #eff6ff;
+    }
+
+    .file-btn {
+      display: inline-block;
+      padding: 9px 16px;
+      background: var(--blue);
+      color: #fff;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+
+    .file-btn:hover { background: #1d4ed8; }
+    input[type="file"] { display: none; }
+
+    .upload-hint {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .file-list-wrap {
+      display: none;
+      margin-top: 14px;
+    }
+
+    .file-list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .file-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .file-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+
+    .file-tag-count {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .file-tag-remove {
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 0.95rem;
+      line-height: 1;
+    }
+
+    .file-tag-remove:hover { color: var(--red); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .control-item input[type="number"] {
+      width: 78px;
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .btn-secondary {
+      padding: 6px 12px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 6px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover:not(:disabled) { background: #f1f5f9; }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-danger {
+      padding: 4px 10px;
+      border: 1px solid #fecaca;
+      background: #fff;
+      color: var(--red);
+      border-radius: 6px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .btn-danger:hover { background: #fef2f2; }
+
+    .error-msg {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      font-size: 0.9rem;
+      white-space: pre-line;
+    }
+
+    .stats {
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .charts-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .chart-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .chart-canvas-box {
+      position: relative;
+      height: 430px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>翻轉機率與樣本數折線圖（多檔合併滑動視窗分析）</h1>
+    <p class="subtitle">可一次選取或分批上傳多份包含 <code>coverage_percent</code>、<code>distance_side_ratio</code>、<code>flipped</code> 欄位的 CSV 檔，自動合併統計並繪製雙縱軸折線圖。</p>
+
+    <div class="panel">
+      <div class="upload-zone" id="dropZone">
+        <label class="file-btn" for="csvInput">選擇 CSV 檔案（可複選）</label>
+        <input type="file" id="csvInput" accept=".csv,text/csv" multiple />
+        <span class="upload-hint">或將多個 CSV 檔案拖曳到此處（再次上傳會自動追加合併）</span>
+      </div>
+
+      <div class="file-list-wrap" id="fileListWrap">
+        <div class="file-list-header">
+          <span id="fileCountText">已載入 0 個檔案</span>
+          <button class="btn-danger" id="clearAllBtn">清空全部檔案</button>
+        </div>
+        <div class="file-tags" id="fileTags"></div>
+      </div>
+
+      <div class="controls">
+        <div class="control-item">
+          <label for="covWindow">覆蓋率滑動視窗 (±)：</label>
+          <input type="number" id="covWindow" value="5" step="1" min="0.5" />
+        </div>
+        <div class="control-item">
+          <label for="ratioWindow">距離邊長比滑動視窗 (±)：</label>
+          <input type="number" id="ratioWindow" value="0.05" step="0.01" min="0.005" />
+        </div>
+        <button class="btn-secondary" id="recalcBtn" disabled>重新計算繪圖</button>
+      </div>
+
+      <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+    <div class="stats" id="statsBar">
+      <div class="stat-card">
+        <div class="stat-label">合併檔案數</div>
+        <div class="stat-value" id="statFiles">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">合併後總樣本數 (N)</div>
+        <div class="stat-value" id="statN">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">整體翻轉率</div>
+        <div class="stat-value" id="statFlipRate">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">coverage_percent 範圍</div>
+        <div class="stat-value" id="statCovRange">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">distance_side_ratio 範圍</div>
+        <div class="stat-value" id="statRatioRange">-</div>
+      </div>
+    </div>
+
+    <div class="charts-wrap" id="chartsWrap">
+      <div class="panel">
+        <div class="chart-header">
+          <h2 class="chart-title" id="covChartHeading">1. 覆蓋率 (coverage_percent) 與翻轉機率、樣本數折線圖</h2>
+          <button class="btn-secondary" onclick="downloadChart('cov')">下載 PNG 圖檔</button>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="covChart"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="chart-header">
+          <h2 class="chart-title" id="ratioChartHeading">2. 距離邊長比 (distance_side_ratio) 與翻轉機率、樣本數折線圖</h2>
+          <button class="btn-secondary" onclick="downloadChart('ratio')">下載 PNG 圖檔</button>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="ratioChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 儲存每個已上傳檔案：{ id, name, rows }
+    let loadedFiles = [];
+    let fileIdSeq = 1;
+    let covChartInstance = null;
+    let ratioChartInstance = null;
+
+    // 讓匯出的 PNG 具有純白背景
+    const whiteBgPlugin = {
+      id: 'whiteBg',
+      beforeDraw(chart) {
+        const { ctx, width, height } = chart;
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+    };
+    Chart.register(whiteBgPlugin);
+
+    const csvInput = document.getElementById('csvInput');
+    const dropZone = document.getElementById('dropZone');
+    const fileListWrap = document.getElementById('fileListWrap');
+    const fileCountText = document.getElementById('fileCountText');
+    const fileTags = document.getElementById('fileTags');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const errorMsgEl = document.getElementById('errorMsg');
+    const statsBar = document.getElementById('statsBar');
+    const chartsWrap = document.getElementById('chartsWrap');
+    const recalcBtn = document.getElementById('recalcBtn');
+
+    csvInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        handleFiles(Array.from(e.target.files));
+        csvInput.value = ''; // 允許重複選取同名檔案
+      }
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length > 0) {
+        handleFiles(Array.from(e.dataTransfer.files));
+      }
+    });
+
+    clearAllBtn.addEventListener('click', () => {
+      loadedFiles = [];
+      clearError();
+      updateFileListUI();
+      renderAll();
+    });
+
+    recalcBtn.addEventListener('click', () => {
+      if (loadedFiles.length > 0) renderAll();
+    });
+
+    function showError(msg) {
+      errorMsgEl.textContent = msg;
+      errorMsgEl.style.display = 'block';
+    }
+
+    function clearError() {
+      errorMsgEl.style.display = 'none';
+      errorMsgEl.textContent = '';
+    }
+
+    function parseSingleFile(file) {
+      return new Promise((resolve) => {
+        Papa.parse(file, {
+          header: true,
+          dynamicTyping: true,
+          skipEmptyLines: true,
+          complete(results) {
+            const fields = results.meta.fields || [];
+            const required = ['coverage_percent', 'distance_side_ratio', 'flipped'];
+            const missing = required.filter((col) => !fields.includes(col));
+
+            if (missing.length > 0) {
+              resolve({ ok: false, name: file.name, error: `缺少必要欄位：${missing.join(', ')}` });
+              return;
+            }
+
+            const validRows = results.data.filter((r) =>
+              typeof r.coverage_percent === 'number' && !isNaN(r.coverage_percent) &&
+              typeof r.distance_side_ratio === 'number' && !isNaN(r.distance_side_ratio) &&
+              typeof r.flipped === 'number' && !isNaN(r.flipped)
+            );
+
+            if (validRows.length === 0) {
+              resolve({ ok: false, name: file.name, error: '找不到有效的數值資料列' });
+              return;
+            }
+
+            resolve({ ok: true, name: file.name, rows: validRows });
+          },
+          error(err) {
+            resolve({ ok: false, name: file.name, error: `解析失敗：${err.message}` });
+          }
+        });
+      });
+    }
+
+    async function handleFiles(files) {
+      clearError();
+      const errors = [];
+
+      const results = await Promise.all(files.map(parseSingleFile));
+      for (const res of results) {
+        if (res.ok) {
+          loadedFiles.push({
+            id: fileIdSeq++,
+            name: res.name,
+            rows: res.rows
+          });
+        } else {
+          errors.push(`• ${res.name}：${res.error}`);
+        }
+      }
+
+      if (errors.length > 0) {
+        showError(`部分檔案無法載入：\n${errors.join('\n')}`);
+      }
+
+      updateFileListUI();
+      renderAll();
+    }
+
+    function removeFile(id) {
+      loadedFiles = loadedFiles.filter((f) => f.id !== id);
+      updateFileListUI();
+      renderAll();
+    }
+
+    function updateFileListUI() {
+      if (loadedFiles.length === 0) {
+        fileListWrap.style.display = 'none';
+        fileTags.innerHTML = '';
+        recalcBtn.disabled = true;
+        return;
+      }
+
+      fileListWrap.style.display = 'block';
+      recalcBtn.disabled = false;
+      const totalRows = loadedFiles.reduce((sum, f) => sum + f.rows.length, 0);
+      fileCountText.textContent = `已載入 ${loadedFiles.length} 個檔案（合計 ${totalRows} 筆有效資料）`;
+
+      fileTags.innerHTML = loadedFiles.map((f) => `
+        <span class="file-tag">
+          <span>${escapeHtml(f.name)}</span>
+          <span class="file-tag-count">(${f.rows.length} 筆)</span>
+          <button class="file-tag-remove" title="移除此檔案" onclick="removeFile(${f.id})">×</button>
+        </span>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function computeSlidingWindow(rows, field, xValues, halfWindow) {
+      const eps = 1e-9;
+      const probs = [];
+      const counts = [];
+      const flippedCounts = [];
+
+      for (const x of xValues) {
+        const low = x - halfWindow - eps;
+        const high = x + halfWindow + eps;
+        let n = 0;
+        let flips = 0;
+
+        for (let i = 0; i < rows.length; i++) {
+          const val = rows[i][field];
+          if (val >= low && val <= high) {
+            n++;
+            if (rows[i].flipped === 1) flips++;
+          }
+        }
+
+        counts.push(n);
+        flippedCounts.push(flips);
+        probs.push(n === 0 ? null : Number(((flips / n) * 100).toFixed(2)));
+      }
+
+      return { probs, counts, flippedCounts };
+    }
+
+    function renderAll() {
+      const mergedRows = loadedFiles.flatMap((f) => f.rows);
+
+      if (mergedRows.length === 0) {
+        statsBar.style.display = 'none';
+        chartsWrap.style.display = 'none';
+        if (covChartInstance) { covChartInstance.destroy(); covChartInstance = null; }
+        if (ratioChartInstance) { ratioChartInstance.destroy(); ratioChartInstance = null; }
+        return;
+      }
+
+      const covW = parseFloat(document.getElementById('covWindow').value);
+      const ratioW = parseFloat(document.getElementById('ratioWindow').value);
+
+      if (isNaN(covW) || covW <= 0 || isNaN(ratioW) || ratioW <= 0) {
+        showError('滑動視窗寬度必須為大於 0 的數值。');
+        return;
+      }
+
+      const N = mergedRows.length;
+      const totalFlips = mergedRows.reduce((acc, r) => acc + (r.flipped === 1 ? 1 : 0), 0);
+      const covVals = mergedRows.map((r) => r.coverage_percent);
+      const ratioVals = mergedRows.map((r) => r.distance_side_ratio);
+
+      document.getElementById('statFiles').textContent = `${loadedFiles.length} 份`;
+      document.getElementById('statN').textContent = `${N} 筆`;
+      document.getElementById('statFlipRate').textContent = `${((totalFlips / N) * 100).toFixed(2)}% (${totalFlips}/${N})`;
+      document.getElementById('statCovRange').textContent = `${Math.min(...covVals).toFixed(2)} ~ ${Math.max(...covVals).toFixed(2)}`;
+      document.getElementById('statRatioRange').textContent = `${Math.min(...ratioVals).toFixed(3)} ~ ${Math.max(...ratioVals).toFixed(3)}`;
+
+      statsBar.style.display = 'grid';
+      chartsWrap.style.display = 'flex';
+
+      // 1. coverage_percent: 0 ~ 100，步長 1
+      const xCov = Array.from({ length: 101 }, (_, i) => i);
+      const covRes = computeSlidingWindow(mergedRows, 'coverage_percent', xCov, covW);
+
+      document.getElementById('covChartHeading').textContent =
+        `1. 覆蓋率 (coverage_percent) 與翻轉機率、樣本數折線圖（合併 ${loadedFiles.length} 檔，視窗 ±${covW}，N = ${N}）`;
+
+      covChartInstance = drawDualLineChart({
+        canvasId: 'covChart',
+        existingChart: covChartInstance,
+        labels: xCov,
+        probs: covRes.probs,
+        counts: covRes.counts,
+        flippedCounts: covRes.flippedCounts,
+        xLabel: '覆蓋率 coverage_percent (%)',
+        probColor: '#2563eb',
+        probFill: 'rgba(37, 99, 235, 0.08)',
+        windowText: `±${covW}`,
+        xTickStep: 10
+      });
+
+      // 2. distance_side_ratio: 0.00 ~ 至少 1.05，步長 0.01
+      const maxRatioData = Math.max(...ratioVals);
+      const maxRatioAxis = Math.max(1.05, Math.ceil(maxRatioData * 20) / 20);
+      const steps = Math.round(maxRatioAxis / 0.01) + 1;
+      const xRatio = Array.from({ length: steps }, (_, i) => Number((i * 0.01).toFixed(2)));
+      const ratioRes = computeSlidingWindow(mergedRows, 'distance_side_ratio', xRatio, ratioW);
+
+      document.getElementById('ratioChartHeading').textContent =
+        `2. 距離邊長比 (distance_side_ratio) 與翻轉機率、樣本數折線圖（合併 ${loadedFiles.length} 檔，視窗 ±${ratioW}，N = ${N}）`;
+
+      ratioChartInstance = drawDualLineChart({
+        canvasId: 'ratioChart',
+        existingChart: ratioChartInstance,
+        labels: xRatio.map((v) => v.toFixed(2)),
+        probs: ratioRes.probs,
+        counts: ratioRes.counts,
+        flippedCounts: ratioRes.flippedCounts,
+        xLabel: '距離邊長比 distance_side_ratio',
+        probColor: '#0d9488',
+        probFill: 'rgba(13, 148, 136, 0.08)',
+        windowText: `±${ratioW}`,
+        xTickStep: 10
+      });
+    }
+
+    function drawDualLineChart({
+      canvasId, existingChart, labels, probs, counts, flippedCounts,
+      xLabel, probColor, probFill, windowText, xTickStep
+    }) {
+      if (existingChart) existingChart.destroy();
+
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      const maxCount = Math.max(...counts, 1);
+
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '翻轉機率 (%)',
+              data: probs,
+              yAxisID: 'yProb',
+              borderColor: probColor,
+              backgroundColor: probFill,
+              fill: true,
+              borderWidth: 2.2,
+              pointRadius: 2.5,
+              pointHoverRadius: 5,
+              tension: 0,
+              spanGaps: false
+            },
+            {
+              label: '該點樣本數 (筆)',
+              data: counts,
+              yAxisID: 'yCount',
+              borderColor: '#ea580c',
+              backgroundColor: '#ea580c',
+              borderWidth: 1.8,
+              borderDash: [5, 4],
+              pointStyle: 'rect',
+              pointRadius: 2.3,
+              pointHoverRadius: 5,
+              fill: false,
+              tension: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { usePointStyle: true, padding: 16, font: { size: 12 } }
+            },
+            tooltip: {
+              callbacks: {
+                title(items) {
+                  return `x = ${items[0].label}（視窗 ${windowText}）`;
+                },
+                label(ctx) {
+                  const idx = ctx.dataIndex;
+                  if (ctx.datasetIndex === 0) {
+                    if (probs[idx] === null) return '翻轉機率：無資料（斷開留白）';
+                    return `翻轉機率：${probs[idx].toFixed(2)}%（${flippedCounts[idx]} / ${counts[idx]} 筆翻轉）`;
+                  }
+                  return `該點樣本數：${counts[idx]} 筆`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: xLabel, font: { size: 13, weight: 'bold' } },
+              ticks: {
+                autoSkip: false,
+                maxRotation: 0,
+                callback(val, idx) {
+                  return idx % xTickStep === 0 ? this.getLabelForValue(val) : '';
+                }
+              },
+              grid: { color: 'rgba(148, 163, 184, 0.2)' }
+            },
+            yProb: {
+              type: 'linear',
+              position: 'left',
+              min: 0,
+              max: 100,
+              title: { display: true, text: '翻轉機率 (%)', color: probColor, font: { size: 13, weight: 'bold' } },
+              ticks: {
+                stepSize: 20,
+                color: probColor,
+                callback: (v) => `${v}%`
+              },
+              grid: { color: 'rgba(148, 163, 184, 0.25)' }
+            },
+            yCount: {
+              type: 'linear',
+              position: 'right',
+              min: 0,
+              suggestedMax: Math.ceil(maxCount * 1.15),
+              title: { display: true, text: '樣本數 (筆)', color: '#ea580c', font: { size: 13, weight: 'bold' } },
+              ticks: { color: '#ea580c', precision: 0 },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    function downloadChart(type) {
+      const chart = type === 'cov' ? covChartInstance : ratioChartInstance;
+      if (!chart) return;
+      const link = document.createElement('a');
+      const suffix = type === 'cov' ? 'coverage_percent' : 'distance_side_ratio';
+      const prefix = loadedFiles.length === 1
+        ? loadedFiles[0].name.replace(/\.csv$/i, '')
+        : `merged_${loadedFiles.length}_files`;
+      link.download = `${prefix}_${suffix}.png`;
+      link.href = chart.toBase64Image('image/png', 1.0);
+      link.click();
+    }
+  </script>
+</body>
+</html>
